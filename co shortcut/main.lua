@@ -49,27 +49,27 @@ local heldItems <const> = {
 }
 
 local powerups <const> = {
-    { "ankh",            "Ankh",            "", true,  ENT_TYPE.ITEM_POWERUP_ANKH },
+    { "ankh",            "Ankh",            "", false, ENT_TYPE.ITEM_POWERUP_ANKH },
     { "kapala",          "Kapala",          "", true,  ENT_TYPE.ITEM_POWERUP_KAPALA },
     { "alien_compass",   "Alien Compass",   "", true,  ENT_TYPE.ITEM_POWERUP_SPECIALCOMPASS },
-    { "climbing_gloves", "Climbing Gloves", "", false, ENT_TYPE.ITEM_POWERUP_CLIMBING_GLOVES },
+    { "climbing_gloves", "Climbing Gloves", "", true,  ENT_TYPE.ITEM_POWERUP_CLIMBING_GLOVES },
     { "spike_shoes",     "Spike Shoes",     "", true,  ENT_TYPE.ITEM_POWERUP_SPIKE_SHOES },
-    { "spring_shoes",    "Spring Shoes",    "", false, ENT_TYPE.ITEM_POWERUP_SPRING_SHOES },
+    { "spring_shoes",    "Spring Shoes",    "", true,  ENT_TYPE.ITEM_POWERUP_SPRING_SHOES },
     { "bomb_paste",      "Bomb Paste",      "", true,  ENT_TYPE.ITEM_POWERUP_PASTE },
-    { "pitchers_mitt",   "Pitcher's Mitt",  "", false, ENT_TYPE.ITEM_POWERUP_PITCHERSMITT },
+    { "pitchers_mitt",   "Pitcher's Mitt",  "", true,  ENT_TYPE.ITEM_POWERUP_PITCHERSMITT },
     { "eggplant_crown",  "Eggplant Crown",  "", false, ENT_TYPE.ITEM_POWERUP_EGGPLANTCROWN },
     { "true_crown",      "True Crown",      "", false, ENT_TYPE.ITEM_POWERUP_TRUECROWN },
 }
 
-register_option_int(OrderedName("health"), "Health", "", 20, 1, 99)
-register_option_int(OrderedName("bombs"), "Bombs", "", 20, 1, 99)
-register_option_int(OrderedName("ropes"), "Ropes", "", 20, 1, 99)
+register_option_int(OrderedName("health"), "Health", "", 99, 1, 99)
+register_option_int(OrderedName("bombs"), "Bombs", "", 99, 1, 99)
+register_option_int(OrderedName("ropes"), "Ropes", "", 99, 1, 99)
 
 local backwearOptions = ""
 for _, backwear in pairs(backwear) do
     backwearOptions = backwearOptions .. backwear[2] .. "\0"
 end
-register_option_combo(OrderedName("backwear"), "Backwear", "", backwearOptions .. "\0", 2)
+register_option_combo(OrderedName("backwear"), "Backwear", "", backwearOptions .. "\0", 3)
 
 local heldItemOptions = ""
 for _, item in pairs(heldItems) do
@@ -82,7 +82,7 @@ for _, powerup in pairs(powerups) do
 end
 
 -- special case since it has to be spawned and picked up rather than added as a powerup
-register_option_bool(OrderedName("elixir"), "Elixir", "", true)
+register_option_bool(OrderedName("elixir"), "Elixir", "", false)
 
 local levelCounter = 0
 local spawnPortalHitbox = nil
