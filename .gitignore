@@ -1,3 +1,7 @@
 .idea
 save.dat
 __pycache__/
+dev/sync_probe/probe_log.txt
+dev/sync_probe/cmd.lua
+dev/sync_probe/out.txt
+dev/sync_probe/probe_live.txt

@@ -1,6 +1,7 @@
 """Talk to the Claude Bridge script running in Overlunky.
 
   python dev/bridge.py lua "state.theme"          run Lua, print the result
+  python dev/bridge.py file "state.screen"        run Lua via the sync probe's files (Playlunky, online)
   python dev/bridge.py shot out.png               screenshot the game window
 """
 import ctypes
@@ -27,6 +28,31 @@ def lua(code: str, timeout: float = 3.0) -> str:
                 return body
 
 
+PROBE_DIR = r"C:\Repositories\Spelunky2Mods\dev\sync_probe"
+
+
+def lua_file(code: str, timeout: float = 5.0) -> str:
+    """Run Lua through the sync probe's cmd.lua / out.txt (works in Playlunky, also online)."""
+    import os
+    import time
+
+    msg_id = str(random.randint(1, 10**9))
+    cmd, out = os.path.join(PROBE_DIR, "cmd.lua"), os.path.join(PROBE_DIR, "out.txt")
+    with open(cmd, "w", newline="\n") as f:
+        f.write(f"{msg_id}\n{code}")
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            with open(out) as f:
+                rid, _, body = f.read().partition("\n")
+            if rid == msg_id:
+                return body
+        except OSError:
+            pass
+        time.sleep(0.1)
+    return "TIMEOUT (is the game running with ___sync_probe enabled in Playlunky?)"
+
+
 def shot(path: str) -> str:
     from PIL import ImageGrab
 
@@ -50,4 +76,5 @@ if __name__ == "__main__":
         print(__doc__)
         sys.exit(1)
     cmd, arg = sys.argv[1], " ".join(sys.argv[2:])
-    print(lua(arg) if cmd == "lua" else shot(arg) if cmd == "shot" else __doc__, flush=True)
+    run = {"lua": lua, "file": lua_file, "shot": shot}.get(cmd)
+    print(run(arg) if run else __doc__, flush=True)
