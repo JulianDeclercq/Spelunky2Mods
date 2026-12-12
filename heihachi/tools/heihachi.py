@@ -274,7 +274,8 @@ HAIR = ("#434852", "#727986", "#a9afba", "#d9dde3", "#f8f9fb")     # roots -> ti
 HAIR_RIM = "#07070a"
 HAIR_SEP = "#2b2e36"
 
-UNTOUCHED = {(9, c) for c in range(12, 16)} | {(r, c) for r in (12, 13) for c in range(16)} | {(11, 2)}
+WHIP_CELLS = {(12, c) for c in range(10, 16)}      # redrawn as the EWGF by heihachi_ewgf.py
+UNTOUCHED = ({(9, c) for c in range(12, 16)} | {(r, c) for r in (12, 13) for c in range(16)} | {(11, 2)}) - WHIP_CELLS
 TURKEY_ROW = 10
 ITEMS = {(11, 1): "bag", (11, 3): "balloon", (11, 10): "block"}
 TPL_PAD = 64                          # template canvas margin, so tufts can pass the cell edge before clipping
@@ -909,7 +910,7 @@ def character_cells(sheet):
     out = []
     for r in range(16):
         for c in range(16):
-            if (r, c) in UNTOUCHED or (r, c) in ITEMS or in_portrait(r, c) or r == TURKEY_ROW:
+            if (r, c) in UNTOUCHED or (r, c) in WHIP_CELLS or (r, c) in ITEMS or in_portrait(r, c) or r == TURKEY_ROW:
                 continue
             if (cell(sheet, r, c)[..., 3] > 128).sum() > 300:      # a few cells hold only stray specks
                 out.append((r, c))
@@ -978,6 +979,10 @@ def build_sheet(sheet, refresh=False):
     x0, y0, x1, y1 = PORTRAIT
     out[y0:y1, x0:x1] = restyle_portrait(sheet[y0:y1, x0:x1])
     print(f"turkey, items, portrait  {time.time() - t3:.1f}s", flush=True)
+    t4 = time.time()
+    import heihachi_ewgf                                  # the whip attack: uppercut pose + EWGF whip cells
+    heihachi_ewgf.apply(out)
+    print(f"EWGF attack frames and whip cells  {time.time() - t4:.1f}s", flush=True)
     # empty pixels keep their original colour; untouched cells are byte-identical
     for (r, c) in UNTOUCHED:
         assert (out[r * CELL:(r + 1) * CELL, c * CELL:(c + 1) * CELL] == cell(sheet, r, c)).all()
@@ -998,7 +1003,7 @@ def contact_sheet(arr, cells, scale=2, bg=BG, labels=True):
     d = ImageDraw.Draw(img)
     for i, r in enumerate(rows):
         for c in range(16):
-            if in_portrait(r, c) or (r, c) in UNTOUCHED:
+            if in_portrait(r, c) or (r, c) in UNTOUCHED or (r, c) in WHIP_CELLS:
                 continue
             fr = cell(arr, r, c)
             if fr[..., 3].max() <= 8:
