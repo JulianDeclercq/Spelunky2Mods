@@ -1,4 +1,4 @@
-"""Heihachi's whip as an EWGF (electric wind god fist), plus the uppercut attack pose.
+"""Heihachi's whip as an EWGF (electric wind god fist): flash on the fist plus the whip cells.
 
 Called by heihachi.py at the end of the sheet build. Everything is drawn here;
 the look (palette, crescent, orange lightning, embers) is the approved concept
@@ -159,20 +159,6 @@ def lightning(L, pts, rng, w=1.6, amp=3.5, forks=1, depth=2, glow=True):
         L.line(3, fp, PAL["gold"], w * 0.4)
 
 
-def embers(L, rng, cx, cy, rx, ry, n, drift=0.0):
-    """Red-orange ember flecks: little diamonds, a few with a hot centre."""
-    for _ in range(n):
-        x = cx + rng.uniform(-rx, rx)
-        y = cy + rng.uniform(-ry, ry) - drift * rng.random()
-        s = rng.uniform(0.9, 2.2)
-        d = [(x, y - s), (x + s * 0.8, y), (x, y + s), (x - s * 0.8, y)]
-        L.poly(0, circle(x, y, s * 2.0, 8), PAL["red"], a=90)
-        L.poly(1, [(px + (px - x) * 0.45, py + (py - y) * 0.45) for px, py in d], PAL["red_d"])
-        L.poly(2, d, PAL["red"])
-        if s > 1.5:
-            L.poly(3, [(x + (px - x) * 0.5, y + (py - y) * 0.5) for px, py in d], PAL["gold"] if rng.random() < 0.5 else PAL["orange"])
-
-
 def flare(L, cx, cy, ln, power=1.0):
     """The charge: a sharp horizontal lens-flare streak, blue glow, white core."""
     L.poly(0, [(cx + math.cos(t) * ln * 0.62, cy + math.sin(t) * ln * 0.20) for t in np.linspace(0, 6.283, 24)],
@@ -237,7 +223,6 @@ def rays(L, cx, cy, r, rng, n=9, a0=-2.2, a1=0.2):
         L.line(3, [p0, p1], PAL["hot"], 0.6)
 
 
-
 class WhipLayers(Layers):
     """Layers for one whip cell that take player-space coordinates and sizes."""
 
@@ -264,62 +249,25 @@ class WhipLayers(Layers):
 # ---------------------------------------------------------------- the pose
 # Where the punching fist is in each attack frame (player space, after the pose
 # changes below). Frames 0-2 keep the sheet's own clenched fist at the hip.
-CROUCH = {0: 3, 1: 5, 2: 5}              # px the head and shoulders sink in the wind-up
-HOP = {3: 4, 4: 2, 5: 0}                 # px the whole body lifts in the punch
-BODY_TOP, FEET = 84, 121                 # the crouch squeezes these rows
-# The punching arm is his RIGHT arm. Facing right, that is the near arm: the one the
-# sheet draws in front of the body, with its fist chambered at the hip in frames 0-2.
-# Spelunky arms are stubs: a raised arm is a chunky mitten fist sitting right on the
-# shoulder. So nothing is painted here. In frames 3-5 the near arm is taken off the hip
-# (NEAR_ARM; the back of the torso is restored from the sheet's own wave frame), the
-# left fist is removed (ERASE), and the sheet's own punching arm from the throw frame
-# (6,8) - stub forearm and mitten fist, real pixels - is mirrored, turned upward and
-# set on the front of the chest (RAISED), so the fist ends beside his chin.
-FIST = {0: (48, 96), 1: (47, 98), 2: (57, 98), 3: (104, 68), 4: (104, 72), 5: (108, 74)}
-RAISED = {3: ((97, 91), 82), 4: ((97, 94), 86), 5: ((99, 96), 78)}     # arm root after the hop, degrees turned up
-CHIN = {3: 80, 4: 82, 5: 84}             # above this row the head stays in front of the arm
-ARM_SRC = ((6, 8), [(16, 68), (52, 70), (52, 84), (46, 86), (40, 92), (36, 95), (16, 95)], (50, 80))   # cell, outline of the arm, its root
-BACK_SRC = ((9, 7), 60, 84, 9)                           # wave frame: body edge searched in x 60-84, strip 9 px wide
-NEAR_ARM = {                             # (back line x, first row, last row, rows the wave frame's body sits higher)
-    3: (56, 84, 109, 5),
-    4: (58, 85, 104, 6),
-    5: (60, 85, 102, 6),
-}
-NEAR_ARM_SCRAPS = {                      # what is left of the old arm outside those rows: (x0, y0, x1, y1) to clear
-    3: [(0, 108, 54, 116)],
-    4: [(0, 104, 48, 115)],
-    5: [(0, 102, 44, 108), (0, 82, 47, 85)],
-}
-ERASE = {                                # the old forward fist that the raised arm replaces
-    4: [(95, 70), (128, 70), (128, 103), (99, 103), (95, 96)],
-    5: [(96, 76), (128, 76), (128, 110), (98, 110), (96, 104), (94, 97)],
-}
-INK = (6, 3, 2)
-FIST_FLARE = True                        # paint the charge glint on the fist in frames 0-2
-
-
-def _premul_rows(frame, src_y):
-    """Resample rows: out[y] = frame[src_y[y]] (linear, premultiplied alpha)."""
-    f = frame.astype(np.float32)
-    al = f[..., 3:4] / 255.0
-    pm = np.dstack([f[..., :3] * al, al])
-    y0 = np.clip(np.floor(src_y).astype(int), 0, CELL - 1)
-    y1 = np.clip(y0 + 1, 0, CELL - 1)
-    t = (src_y - np.floor(src_y))[:, None, None].astype(np.float32)
-    o = pm[y0] * (1 - t) + pm[y1] * t
-    o[(src_y < 0) | (src_y > CELL - 1)] = 0
-    a = o[..., 3:4]
-    rgb = np.where(a > 1e-4, o[..., :3] / np.maximum(a, 1e-4), frame[..., :3])
-    return np.clip(np.rint(np.dstack([rgb, a * 255.0])), 0, 255).astype(np.uint8)
-
-
-def crouch(frame, drop):
-    """Head and shoulders sink by `drop` px; the body between BODY_TOP and FEET is squeezed."""
-    y = np.arange(CELL, dtype=np.float32)
-    top = BODY_TOP + drop
-    src = np.where(y < top, y - drop, BODY_TOP + (y - top) * (FEET - BODY_TOP) / (FEET - top))
-    src = np.where(y >= FEET, y, src)
-    return _premul_rows(frame, src)
+# No pixel of the character is cut, moved or repainted: every attack frame is a whole
+# frame of the sheet with effects painted over (or, for one swoosh, under) it.
+#   * Frames 0-2 are the sheet's own wind-up frames.
+#   * Frames 3-4 are the sheet's own raised-hand frames (3,9) and (3,10): the same
+#     leaning head as the wind-up, with one hand thrown up beside the head. That is
+#     the uppercut, in the sheet's own stub-arm style and with its own outlines.
+#   * Frame 5 is the sheet's own follow-through frame (4,5): the fist comes back down.
+#
+# The six frames follow the reference captures step by step:
+#   0 (027) a sharp horizontal flare streak on the hip fist
+#   1 (030) a low blue swoosh starts forward, first orange crackle
+#   2 (032) the arc rises up the front, with rays
+#   3 (035) the full crescent (whip cell) with the fist at its top; the flash peaks here
+#   4 (039) the trail thins and lingers (whip cell)
+#   5 (043) a last wisp and embers (whip cell)
+PUNCH_SRC = {3: ((3, 9), 3), 4: ((3, 10), 2), 5: ((4, 5), 0)}      # source cell, px lifted (whole-cell shift)
+FIST = {0: (48, 94), 1: (47, 95), 2: (57, 95), 3: (100, 38), 4: (100, 40), 5: (105, 91)}
+SWOOSH = {1: ([(40, 98), (60, 108), (92, 111), (124, 103)], 7.5),
+          2: ([(40, 99), (60, 107), (84, 106), (104, 98), (116, 84), (120, 69)], 10.0)}
 
 
 def hop(frame, lift):
@@ -330,17 +278,6 @@ def hop(frame, lift):
         out[CELL - lift:, :, 3] = 0
         return out
     return frame.copy()
-
-
-def _draw(fn):
-    """Run fn(draw, S) on a supersampled cell canvas, return RGBA float (premultiplied-free) 128x128."""
-    im = Image.new("RGBA", (CELL * SS, CELL * SS), (0, 0, 0, 0))
-    fn(ImageDraw.Draw(im), SS)
-    a = np.asarray(im).astype(np.float32)
-    al = a[..., 3:4] / 255.0
-    pm = (a[..., :3] * al).reshape(CELL, SS, CELL, SS, 3).mean((1, 3))
-    am = al.reshape(CELL, SS, CELL, SS, 1).mean((1, 3))
-    return np.dstack([pm / np.maximum(am, 1e-6), am])
 
 
 def over(frame, layer):
@@ -355,106 +292,102 @@ def over(frame, layer):
     return np.clip(np.rint(np.dstack([rgb, oa * 255.0])), 0, 255).astype(np.uint8)
 
 
-def strip_near_arm(frame, back, xc, y0, y1, dy):
-    """Take the old near arm off the hip: clear everything behind the back line, then
-    lay the mirrored body edge of the wave frame (real sheet pixels) along that line."""
-    src, sx0, sx1, wid = back
-    out = frame.copy()
-    ref = None
-    for y in range(y0, y1 + 1):
-        out[y, :xc + wid - 3, 3] = np.where(np.arange(xc + wid - 3) < xc - 3, 0, out[y, :xc + wid - 3, 3])
-        ys = y - dy
-        xs = np.nonzero(src[ys, sx0:sx1, 3] > 128)[0]
-        if not len(xs):
-            continue
-        xr = sx0 + xs.max()                                # outer edge of the body in the source row
-        ref = xr if ref is None else ref
-        strip = src[ys, xr - wid + 1:xr + 1][::-1]         # mirrored: outline first
-        x_out = xc - 2 - (xr - ref)
-        seg = out[y, x_out:x_out + wid]
-        w = np.clip((wid - 1 - np.arange(wid)) / 3.0, 0, 1)[:, None]      # feather the inner 3 px into the frame
-        keep = (seg[:, 3:4] > 128) & (strip[:, 3:4] > 128)
-        mix = np.where(keep, strip.astype(np.float32) * w + seg.astype(np.float32) * (1 - w), strip)
-        out[y, x_out:x_out + wid] = np.clip(np.rint(mix), 0, 255).astype(np.uint8)
-        out[y, :x_out, 3] = 0
-    return out
+# The flash is the hero of the move. The whip draws behind the player, so the flash is
+# painted into the character frames, over the fist and arm; the part that reaches past
+# the character cell is repeated in the whip cell (FLASH_SPILL).
+#            centre      radius power bolts seed
+FLASH = {3: ((101, 38), 19, 1.00, 4, 32),              # the flash peaks at the impact frame,
+         4: ((101, 40), 10, 0.75, 2, 33)}               # then leaves a small afterglow on the hand
+FLASH_SPILL = {3: 13}      # attack frame -> whip col that carries the overflow
 
 
-def raised_arm(arm_cell, shoulder, angle):
-    """The sheet's own throw arm, mirrored to point forward and turned up by `angle` degrees
-    about its root, with the root on `shoulder`. Returns a cell-sized RGBA layer."""
-    poly, (rx, ry) = ARM_SRC[1], ARM_SRC[2]
-    m = Image.new("L", (CELL, CELL), 0)
-    ImageDraw.Draw(m).polygon(poly, fill=255)
-    a = arm_cell.copy()
-    a[..., 3] = np.minimum(a[..., 3], np.asarray(m))
-    a = a[:, ::-1]                                         # mirror: the fist now points right
-    rx = CELL - 1 - rx
-    K = 4
-    f = a.astype(np.float32)
-    al = f[..., 3:4] / 255.0
-    pm = np.clip(np.dstack([f[..., :3] * al, f[..., 3:4]]), 0, 255).astype(np.uint8)
-    big = Image.fromarray(pm, "RGBA").resize((CELL * K, CELL * K), Image.NEAREST)
-    big = big.rotate(angle, resample=Image.BICUBIC, center=(rx * K + K / 2, ry * K + K / 2),
-                     translate=((shoulder[0] - rx) * K, (shoulder[1] - ry) * K))
-    o = np.asarray(big.resize((CELL, CELL), Image.BOX)).astype(np.float32)
-    oa = o[..., 3:4] / 255.0
-    rgb = np.where(oa > 1e-3, o[..., :3] / np.maximum(oa, 1e-3), 0)
-    return np.clip(np.rint(np.dstack([rgb, o[..., 3:4]])), 0, 255).astype(np.uint8)
+def burst(L, cx, cy, R, power, bolts, seed):
+    """The EWGF flash: pink-violet bloom, blue-white lens streak, star spikes,
+    a white-hot core, and orange lightning licking out of it."""
+    rng = random.Random(seed)
+    p = power
+    L.poly(0, circle(cx, cy, R * 1.05, 28), PAL["violet"], a=int(120 * p))
+    L.poly(0, circle(cx, cy, R * 0.80, 28), PAL["violet_b"], a=int(150 * p))
+    L.poly(0, circle(cx, cy, R * 0.55, 24), PAL["magenta"], a=int(170 * p))
+    L.poly(0, [(cx + math.cos(t) * R * 1.7, cy + math.sin(t) * R * 0.34) for t in np.linspace(0, 6.283, 28)],
+           PAL["blue_b"], a=int(170 * p))
+    for k in range(bolts):                                 # lightning first, so the core sits on its roots
+        a = (-2.35, -0.75, 0.55, 2.5, -1.55)[k] + rng.uniform(-0.2, 0.2)
+        r1 = R * rng.uniform(1.0, 1.3)
+        mid = a + rng.uniform(-0.35, 0.35)
+        pts = [(cx + math.cos(a) * R * 0.25, cy + math.sin(a) * R * 0.25),
+               (cx + math.cos(mid) * r1 * 0.6, cy + math.sin(mid) * r1 * 0.6),
+               (cx + math.cos(a) * r1, cy + math.sin(a) * r1)]
+        lightning(L, pts, rng, w=1.2 + R * 0.022, amp=R * 0.13, forks=1, glow=False)
+    dia = lambda ang, ln, hw: [(cx - math.cos(ang) * ln, cy - math.sin(ang) * ln), (cx + math.sin(ang) * hw, cy - math.cos(ang) * hw),
+                               (cx + math.cos(ang) * ln, cy + math.sin(ang) * ln), (cx - math.sin(ang) * hw, cy + math.cos(ang) * hw)]
+    for ang, f in ((0.79, 0.62), (-0.79, 0.62), (1.571, 0.78)):      # star spikes
+        L.poly(1, dia(ang, R * f + 1.2, R * 0.10 + 1.0), PAL["violet"])
+        L.poly(2, dia(ang, R * f, R * 0.10), PAL["pink"])
+        L.poly(3, dia(ang, R * f * 0.8, R * 0.05), PAL["hot"])
+    L.poly(1, dia(0.0, R * 1.5 + 1.4, R * 0.13 + 1.2), PAL["blue_m"])          # the lens streak
+    L.poly(2, dia(0.0, R * 1.5, R * 0.13), PAL["flare_l"])
+    L.poly(3, dia(0.0, R * 1.3, R * 0.07), PAL["white"])
+    L.poly(1, circle(cx, cy, R * 0.44 + 1.2, 22), PAL["violet"])               # the core
+    L.poly(2, circle(cx, cy, R * 0.44, 22), PAL["pink"])
+    L.poly(2, circle(cx, cy, R * 0.36, 22), PAL["hot"])
+    L.poly(3, circle(cx, cy, R * 0.29, 22), PAL["white"])
 
 
-def erode(mask, r):
-    out = mask.copy()
-    for dy in range(-r, r + 1):
-        for dx in range(-r, r + 1):
-            if dx * dx + dy * dy <= r * r + 1:
-                out &= np.roll(np.roll(mask, dy, 0), dx, 1)
-    return out
-
-
-def erase(frame, poly):
-    m = Image.new("L", (CELL * SS, CELL * SS), 0)
-    ImageDraw.Draw(m).polygon([(x * SS, y * SS) for x, y in poly], fill=255)
-    k = 1.0 - np.asarray(m.resize((CELL, CELL), Image.BOX)).astype(np.float32) / 255.0
-    out = frame.copy()
-    out[..., 3] = np.rint(frame[..., 3] * k).astype(np.uint8)
-    return out
-
-
-def fist_flare(i):
-    """The charge glint on the hip fist in wind-up frame i (drawn in the character cell)."""
+def flash_layer(i):
+    """The flash of attack frame i as a character-cell layer."""
     L = Layers()
-    x, y = FIST[i]
-    flare(L, x, y, (13, 21, 30)[i], (0.55, 0.75, 0.95)[i])
+    (x, y), R, power, bolts, seed = FLASH[i]
+    burst(L, x, y, R, power, bolts, seed)
     return L.result()
 
 
-def attack_frame(frame, i, arm_cell, back_cell):
-    """Attack frame i (0-5) of the built sheet -> the uppercut pose."""
-    if i in CROUCH:
-        f = crouch(frame, CROUCH[i])
-        if FIST_FLARE:
-            f = over(f, fist_flare(i))
-        return f
-    f = strip_near_arm(frame, (back_cell,) + BACK_SRC[1:], *NEAR_ARM[i])
-    for x0, y0, x1, y1 in NEAR_ARM_SCRAPS[i]:
-        f[y0:y1, x0:x1, 3] = 0
-    if i in ERASE:
-        f = erase(f, ERASE[i])
-    f = hop(f, HOP[i])
-    arm = raised_arm(arm_cell, *RAISED[i])
-    head = f[..., 3] > 128
-    head[CHIN[i]:] = False
-    arm[head, 3] = 0                                       # the fist comes out from behind his cheek, like the sheet's own raised hands
-    out = over(f, arm)
-    # close the outline where the cut root of the arm is left open to the air
-    solid = out[..., 3] > 128
-    near_air = ~erode(solid, 2) & solid
-    lum = out[..., :3].astype(np.float32).mean(-1)
-    open_edge = near_air & (arm[..., 3] > 128) & (lum > 70)
-    out[open_edge, :3] = INK
-    out[open_edge, 3] = 255
+def flash_spill(i):
+    """The same flash drawn in the whip cell, keeping only what lies outside the character cell."""
+    col = FLASH_SPILL[i]
+    L = WhipLayers(col)
+    (x, y), R, power, bolts, seed = FLASH[i]
+    burst(L, x, y, R, power, bolts, seed)
+    out = L.result()
+    cx, cy, _ = window(col)
+    u = (np.arange(CELL) + 0.5 - CELL / 2) * WHIP_SCALE + cx           # player-space x of each whip-cell column
+    v = (np.arange(CELL) + 0.5 - CELL / 2) * WHIP_SCALE + cy
+    inside = (u[None, :] < CELL) & (v[:, None] >= 0) & (v[:, None] < CELL)
+    out[inside, 3] = 0
     return out
+
+
+def attack_frame(sheet_cell, i):
+    """Attack frame i (0-5) -> the EWGF frame. `sheet_cell(r, c)` returns a cell of the built sheet."""
+    if i < 3:
+        frame = sheet_cell(ATTACK_ROW, ATTACK_COLS[i])
+        if i == 1:                                         # the low swoosh passes behind his legs
+            L = Layers()
+            arc(L, SWOOSH[1][0], SWOOSH[1][1], a=235)
+            frame = over(L.result(), frame)
+        return over(frame, wind_up_layer(i))
+    (r, c), lift = PUNCH_SRC[i]
+    f = hop(sheet_cell(r, c), lift)
+    return over(f, flash_layer(i)) if i in FLASH else f
+
+
+def wind_up_layer(i):
+    """Wind-up frame i (0-2), drawn over the character: the flare streak, then the swoosh starting, then rising."""
+    L = Layers()
+    rng = random.Random(700 + i)
+    fx, fy = FIST[i]
+    if i in SWOOSH:
+        path, w = SWOOSH[i]
+        if i == 2:
+            arc(L, path, w, rise=True, a=235)
+        if i == 1:
+            lightning(L, [(fx + 6, fy - 2), (fx + 20, fy - 10), (fx + 30, fy - 6)], rng, w=1.2, amp=3.0, forks=1, glow=False)
+        else:
+            rays(L, fx, fy, 24, rng, n=7, a0=-1.5, a1=0.35)
+            lightning(L, [(fx + 6, fy - 3), (fx + 24, fy - 14), (fx + 40, fy - 10)], rng, w=1.4, amp=3.6, forks=1, glow=False)
+            lightning(L, [(104, 96), (118, 100), (123, 88)], rng, w=1.2, amp=2.6, forks=0, glow=False)
+    flare(L, fx, fy, (16, 22, 28)[i], (0.6, 0.8, 0.95)[i])
+    return L.result()
 
 
 # ---------------------------------------------------------------- the whip cells
@@ -478,7 +411,7 @@ def rising_embers(L, pts, up, tail, y_min=0, x_min=0, keep=1.0):
         if s > 1.5:
             L.poly(3, [(x + (px - x) * 0.5, y + (py - y) * 0.5) for px, py in d], PAL["gold"] if k % 2 else PAL["orange"])
 
-CRESCENT = [(60, 98), (84, 105), (104, 101), (116, 92), (123, 77), (123, 62), (118, 48), (109, 37)]
+CRESCENT = [(44, 99), (66, 107), (94, 106), (116, 97), (130, 82), (134, 64), (128, 48), (114, 37)]
 
 
 def whip_cell(i):
@@ -487,39 +420,28 @@ def whip_cell(i):
     rng = random.Random(8800 + i)
     L = WhipLayers(col)
     fx, fy = FIST[i]
-    if i < 3:                                              # the charge: an aura behind his back, lightning crawling up
-        g = (0.55, 0.8, 1.0)[i]
-        L.ellipse(0, 22, 54, 20 * g + 6, 22 * g + 4, PAL["blue_b"], a=int(150 * g))
-        L.ellipse(0, 24, 56, 11 * g + 3, 13 * g + 3, PAL["flare_l"], a=int(130 * g))
-        if i >= 0:
-            lightning(L, [(34, 80), (20, 66), (13, 48), (8, 30)][: 2 + i + 1], rng, w=1.5 + 0.2 * i, amp=3.6, forks=i)
-        if i >= 1:
-            lightning(L, [(8, 74), (2, 54), (10, 30), (26, 14)], rng, w=1.5, amp=4.0, forks=1)
-            lightning(L, [(22, 16), (36, 6), (54, 9)], rng, w=1.3, amp=2.6, forks=0)
-        if i >= 2:
-            lightning(L, [(18, 78), (-6, 62), (-14, 40), (-4, 20)], rng, w=1.7, amp=4.5, forks=2)
-            lightning(L, [(30, 8), (40, -4), (58, -2)], rng, w=1.3, amp=2.4, forks=1)
+    if i < 3:                                              # behind and above him: left empty, or it reads as a back swing
+        return np.zeros((CELL, CELL, 4), np.uint8)
     elif i == 3:                                           # the whole rise: hip to past the fist, in one cell
         for k, (dx, dy, al) in enumerate(((-13, 9, 70), (-7, 5, 120))):      # afterimages lagging behind and below
             arc(L, [(x + dx, y + dy) for x, y in CRESCENT[:-1]], 9.0 + 2 * k, a=al, hot=0.5, rim=False, streaks=False, rise=True)
         arc(L, CRESCENT, 15.5, rise=True)
-        rays(L, fx, fy - 6, 24, rng, n=7, a0=-2.6, a1=-0.7)
-        flare(L, fx, fy - 8, 19, 0.75)
-        for x, y, ln in ((107, 29, 11), (115, 37, 9), (98, 36, 8), (122, 48, 8)):   # speed lines shooting up off the head
+        for x, y, ln in ((110, 26, 11), (120, 34, 9), (100, 24, 8), (129, 44, 8)):   # speed lines shooting up off the head
             L.line(2, [(x, y), (x + 1.5, y - ln)], PAL["violet_b"], 1.4, a=210)
             L.line(3, [(x, y - 1), (x + 1.4, y - ln + 1)], PAL["hot"], 0.6)
-        lightning(L, [(fx + 4, fy - 12), (fx + 12, fy - 26), (fx + 7, fy - 42)], rng, w=1.8, amp=3.8, forks=1)
-        lightning(L, [(120, 90), (136, 78), (141, 60), (139, 42)], rng, w=1.7, amp=4.0, forks=2)
+        lightning(L, [(128, 92), (144, 80), (149, 62), (147, 44)], rng, w=1.7, amp=4.0, forks=2)
         rising_embers(L, RISERS, 0, 6, y_min=14, x_min=112)
     elif i == 4:                                           # only the top of the trail lingers under the fist
-        arc(L, [(122, 86), (125, 72), (123, 60), (117, 51)], 7.0, a=215, rim=True, streaks=False, rise=True)
-        lightning(L, [(125, 78), (136, 66), (139, 52)], rng, w=1.3, amp=3.2, forks=1)
+        arc(L, [(128, 88), (132, 74), (130, 62), (123, 52)], 7.0, a=215, rim=True, streaks=False, rise=True)
+        lightning(L, [(132, 78), (142, 66), (145, 52)], rng, w=1.3, amp=3.2, forks=1)
         rising_embers(L, RISERS, 9, 5, y_min=48)
     else:                                                  # the last wisp, embers still climbing
-        wisp = [(124, 70), (124, 60), (120, 52)]
+        wisp = [(131, 72), (131, 62), (126, 53)]
         arc(L, wisp, 3.4, a=150, hot=0.9, rim=False, streaks=False, rise=True)
         rising_embers(L, RISERS, 19, 4, y_min=48, keep=0.6)
     out = L.result()
+    if i in FLASH_SPILL:
+        out = over(out, flash_spill(i))
     if col >= 14:                                          # nothing may hang under the floor line
         v = int((GROUND_Y - 1 - window(col)[1]) / WHIP_SCALE + CELL / 2)
         out[v:, :, 3] = 0
@@ -528,11 +450,11 @@ def whip_cell(i):
 
 def apply(sheet):
     """Rewrite the six attack frames and the six whip cells of a built Heihachi sheet, in place."""
-    get = lambda rc: sheet[rc[0] * CELL:(rc[0] + 1) * CELL, rc[1] * CELL:(rc[1] + 1) * CELL].copy()
-    arm_cell, back_cell = get(ARM_SRC[0]), get(BACK_SRC[0])
+    src = sheet.copy()                                     # frames are taken from the sheet as built, before any is rewritten
+    cell = lambda r, c: src[r * CELL:(r + 1) * CELL, c * CELL:(c + 1) * CELL].copy()
     for i, c in enumerate(ATTACK_COLS):
         y, x = ATTACK_ROW * CELL, c * CELL
-        sheet[y:y + CELL, x:x + CELL] = attack_frame(sheet[y:y + CELL, x:x + CELL].copy(), i, arm_cell, back_cell)
+        sheet[y:y + CELL, x:x + CELL] = attack_frame(cell, i)
     for i, c in enumerate(WHIP_COLS):
         y, x = WHIP_ROW * CELL, c * CELL
         new = whip_cell(i)
