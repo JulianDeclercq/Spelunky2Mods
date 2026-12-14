@@ -51,7 +51,7 @@ local heldItems <const> = {
 local powerups <const> = {
     { "ankh",            "Ankh",            "", false, ENT_TYPE.ITEM_POWERUP_ANKH },
     { "kapala",          "Kapala",          "", true,  ENT_TYPE.ITEM_POWERUP_KAPALA },
-    { "alien_compass",   "Alien Compass",   "", true,  ENT_TYPE.ITEM_POWERUP_SPECIALCOMPASS },
+    { "alien_compass",   "Alien Compass",   "", false,  ENT_TYPE.ITEM_POWERUP_SPECIALCOMPASS },
     { "climbing_gloves", "Climbing Gloves", "", true,  ENT_TYPE.ITEM_POWERUP_CLIMBING_GLOVES },
     { "spike_shoes",     "Spike Shoes",     "", true,  ENT_TYPE.ITEM_POWERUP_SPIKE_SHOES },
     { "spring_shoes",    "Spring Shoes",    "", true,  ENT_TYPE.ITEM_POWERUP_SPRING_SHOES },
@@ -83,6 +83,27 @@ end
 
 -- special case since it has to be spawned and picked up rather than added as a powerup
 register_option_bool(OrderedName("elixir"), "Elixir", "", false)
+
+-- Remember the UI settings between launches: Playlunky keeps options only while the game runs.
+-- Values are stored by their plain option name, so a reordering of the UI doesn't lose them.
+set_callback(function(ctx)
+    local saved = {}
+    for name, ordered in pairs(optionNameLookup) do
+        saved[name] = options[ordered]
+    end
+    ctx:save(json.encode(saved))
+end, ON.SAVE)
+
+set_callback(function(ctx)
+    local ok, saved = pcall(json.decode, ctx:load() or "")
+    if not ok or type(saved) ~= "table" then return end
+    for name, value in pairs(saved) do
+        local ordered = optionNameLookup[name]
+        if ordered ~= nil and type(value) == type(options[ordered]) then
+            options[ordered] = value
+        end
+    end
+end, ON.LOAD)
 
 local levelCounter = 0
 local spawnPortalHitbox = nil
