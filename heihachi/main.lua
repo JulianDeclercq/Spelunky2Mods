@@ -10,9 +10,12 @@ meta.author = "Jools"
 -- it is flagged invisible. Online, both are left vanilla.
 
 local SOUND_FILE <const> = "sounds/ewgf_a.wav"
+-- Optional personal EWGF effect sound; when present it replaces SOUND_FILE. Gitignored, not in the pack.
+local LOCAL_SFX_FILE <const> = "sounds/local/ewgf_sfx.wav"
 -- Optional personal shout layered on top, e.g. your own "DORYA!". The folder is gitignored and is
 -- not part of the published pack; with no file there, only the EWGF sound plays.
 local SHOUT_FILE <const> = "sounds/local/shout.wav"
+local SHOUT_VOLUME <const> = 0.58   -- shout vs the effect sound at 1.0, from Tekken 8's own bank volumes
 local BOOKING_FRAMES <const> = 15   -- unclaimed bookings expire after this (the vanilla sound starts right after the spawn)
 
 -- dev_load in the Overlunky bridge: drop the previous instance's hooks (dev_load only clears set_callback ids)
@@ -23,8 +26,10 @@ local function is_online()
         or state.screen == SCREEN.ONLINE_LOBBY or state.screen == SCREEN.ONLINE_LOADING
 end
 
-local ewgf = create_sound((HEIHACHI_DEV_ROOT or "") .. SOUND_FILE)
-local shout = create_sound(HEIHACHI_DEV_SHOUT or ((HEIHACHI_DEV_ROOT or "") .. SHOUT_FILE))   -- nil when the file is absent
+local root = HEIHACHI_DEV_ROOT or ""
+local ewgf = create_sound(HEIHACHI_DEV_SFX or (root .. LOCAL_SFX_FILE))   -- nil when the file is absent
+    or create_sound(root .. SOUND_FILE)
+local shout = create_sound(HEIHACHI_DEV_SHOUT or (root .. SHOUT_FILE))   -- nil when the file is absent
 local booked = { 0, 0 }   -- vanilla WHIP1 / WHIP2 starts still to silence
 local generation = 0
 local dbg = HEIHACHI_DEBUG   -- dev only: a table set before dev_load collects events
@@ -60,6 +65,16 @@ local function whip_owner(whip)
     return best
 end
 
+-- Started paused with an explicit volume: a custom sound played straight as SFX is inaudible in game.
+local function play_sfx(sound, volume)
+    if not sound then return end
+    local playing = sound:play(true, SOUND_TYPE.SFX)
+    if playing then
+        playing:set_volume(volume or 1.0)
+        playing:set_pause(false)
+    end
+end
+
 local spawn_cb = set_post_entity_spawn(function(whip)
     if not ewgf or is_online() then return end
     local owner = whip_owner(whip)
@@ -70,19 +85,8 @@ local spawn_cb = set_post_entity_spawn(function(whip)
     set_timeout(function()
         if g == generation then booked[1], booked[2] = 0, 0 end
     end, BOOKING_FRAMES)
-    -- Started paused with an explicit volume: played straight as SFX it is inaudible in game.
-    local playing = ewgf:play(true, SOUND_TYPE.SFX)
-    if playing then
-        playing:set_volume(1.0)
-        playing:set_pause(false)
-    end
-    if shout then
-        local voice = shout:play(true, SOUND_TYPE.SFX)
-        if voice then
-            voice:set_volume(1.0)
-            voice:set_pause(false)
-        end
-    end
+    play_sfx(ewgf)
+    play_sfx(shout, HEIHACHI_DEV_SHOUT_VOLUME or SHOUT_VOLUME)
     if dbg then dbg[#dbg + 1] = "ewgf" end
 end, SPAWN_TYPE.ANY, MASK.ITEM, ENT_TYPE.ITEM_WHIP)
 

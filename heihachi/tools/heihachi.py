@@ -443,13 +443,13 @@ TEMPLATES = {
           "eyes": [((39, 72.8), (50, 73.8)), ((70, 73.8), (81, 72.8))],
           "mo": ((60, 85.6), (40.5, 91.5), (79.5, 91.5), 5.8), "mouth": [(53, 94), (60, 93), (67, 94)]},
     # looking up, three steps
-    "u1": {"cell": (8, 1), "ymax": 84, "hc": (64, 56), "angles": NEAR,
+    "u1": {"eye_sq": 0.85, "cell": (8, 1), "ymax": 84, "hc": (64, 56), "angles": NEAR,
            "gem": (65.5, 41, 4.4, 6.0), "eyes_out": [(52, 55, 7.6, 3.2), (81, 52.5, 5.0, 3.0)],
            "tuft_over": [((33, 49), -1, 1.0)], "tuft_under": [((88, 43), +1, 0.9)],
            "brows": [((58.5, 54.2), (44, 50), 3.1), ((76.5, 50.4), (85.5, 46.8), 2.7)],
            "eyes": [((46.5, 56.6), (57.5, 57.0)), ((78, 53.8), (84.5, 52.8))],
            "mo": ((69, 64.2), (50, 70.5), (84, 67), 5.6), "mouth": [(62, 73.6), (68, 72.6), (75, 73)]},
-    "u2": {"cell": (8, 2), "ymax": 84, "hc": (64, 56), "angles": NEAR,
+    "u2": {"eye_sq": 0.66, "cell": (8, 2), "ymax": 84, "hc": (64, 56), "angles": NEAR,
            "gem": (66, 39, 4.0, 5.4), "eyes_out": [(51, 51.5, 7.0, 3.0), (79, 49.5, 4.6, 2.8)],
            "tuft_over": [((31, 46), -1, 1.0)], "tuft_under": [((87, 40), +1, 0.9)],
            "brows": [((57, 50.6), (43, 47.2), 2.9), ((75.5, 47.4), (84.5, 44.2), 2.5)],
@@ -485,7 +485,128 @@ TEMPLATES = {
 }
 
 
-def template_layers(name, sheet):
+EYE_RX, EYE_RY, EYE_DROP, EYE_IN = 2.8, 3.9, 2.9, 1.2
+# frames where the sheet's other characters shut their eyes: stunned, hurt, the happy wave and petting
+CLOSED_EYES = {(0, 9), (2, 0), (2, 1), (2, 2), (2, 3), (9, 8), (9, 9), (9, 10)} | {(14, c) for c in range(8)}
+
+
+EYE_STYLE = "wedge"                   # the user's pick (round 3 A, brow-cut glare); dot | whites | painted | glare | deepset | wedge | stare | shadow
+
+EYE_HOOK = None                       # fn(res, key, place, clip): paints borrowed eyes into a frame
+PORTRAIT_EYE_HOOK = None              # fn(res): the same for the portrait
+
+
+def draw_eye(p, a, b, nose_x, style, s=1.0, sq=1.0):
+    """One open eye on the lid segment a-b (template units; s = 4 for the portrait). Level along a-b."""
+    w = math.hypot(b[0] - a[0], b[1] - a[1])
+    ux, uy = (b[0] - a[0]) / w, (b[1] - a[1]) / w
+    k = min(1.0, w / (11.0 * s))                          # the far eye of a 3/4 head is narrower
+    inn = 1 if nose_x > (a[0] + b[0]) / 2 else -1         # which way the nose is
+    mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    P = lambda u, v: (mx + (u * ux - v * sq * uy) * s, my + (u * uy + v * sq * ux) * s)   # sq < 1: head tipped back
+    if style == "wedge" and k < 0.9:
+        mx, my = P(inn * (1 - k) * 2.6, 0)                # the far eye: in from the head's outline
+    def ell(u, v, ru, rv, col, al=255, lo=0.0, hi=1.0):
+        pts = [P(u + ru * math.cos(2 * math.pi * (lo + (hi - lo) * i / 40)), v + rv * math.sin(2 * math.pi * (lo + (hi - lo) * i / 40)))
+               for i in range(41)]
+        p.poly(pts, col, al)
+    def arc(u, v, ru, rv, t0, t1, col, wd, al=255):
+        p.line([P(u + ru * math.cos(math.pi * (t0 + (t1 - t0) * i / 16)), v + rv * math.sin(math.pi * (t0 + (t1 - t0) * i / 16)))
+                for i in range(17)], col, wd * s, al)
+    INK, WHITE, SHADE = "#140a08", "#f3ebdc", "#b9a48c"
+    if style == "dot":
+        rx, ry = EYE_RX * (0.55 + 0.45 * k), EYE_RY * (0.80 + 0.20 * k)
+        u0, v0 = EYE_IN * inn * k, EYE_DROP
+        ell(u0, v0 + 0.5, rx + 0.75, ry + 0.6, "#7a4526", 120)
+        ell(u0, v0, rx, ry, INK)
+        ell(u0 - rx * 0.30, v0 - ry * 0.30, rx * 0.42, ry * 0.30, "#ffffff")
+    elif style == "whites":
+        # round-almond white, small dark iris, heavy upper lid, thin lower lid
+        ru, rv, v0 = 4.6 * (0.62 + 0.38 * k), 3.0, 2.6
+        ell(0, v0 + 0.4, ru + 0.9, rv + 0.9, "#7a4526", 130)
+        ell(0, v0, ru, rv, WHITE)
+        ell(0, v0 - 0.9, ru * 0.96, rv * 0.62, SHADE, 150, 0.5, 1.0)            # the lid's shadow on the white
+        iu = 0.8 * inn * k
+        ell(iu, v0 - 0.1, 2.05 * (0.8 + 0.2 * k), 2.3, "#4a2612")
+        ell(iu, v0 - 0.1, 1.15, 1.35, INK)
+        ell(iu - 0.75, v0 - 1.0, 0.62, 0.55, "#ffffff")
+        arc(0, v0, ru, rv, 1.0, 2.0, INK, 1.25)
+        arc(0, v0, ru, rv, 0.12, 0.88, "#6a3a22", 0.6, 220)
+    elif style == "painted":
+        # the big Spelunky pupil, but painted: iris rim light, two glints, lash line and a lid crease
+        ru, rv, v0 = 3.5 * (0.6 + 0.4 * k), 4.6, 3.1
+        u0 = 0.9 * inn * k
+        ell(u0, v0 + 0.6, ru + 1.0, rv + 0.8, "#7a4526", 130)
+        ell(u0, v0, ru, rv, INK)
+        ell(u0, v0 + 0.9, ru * 0.74, rv * 0.66, "#6b3819")
+        ell(u0, v0 + 0.2, ru * 0.60, rv * 0.60, INK)
+        ell(u0 + 0.1, v0 + 2.6, ru * 0.42, rv * 0.20, "#b06a34", 220)
+        ell(u0 - ru * 0.34, v0 - rv * 0.36, ru * 0.40, rv * 0.26, "#ffffff")
+        ell(u0 + ru * 0.38, v0 + rv * 0.10, ru * 0.16, rv * 0.11, "#ffffff", 220)
+        arc(u0, v0 + 0.3, ru + 1.6, rv + 1.0, 0.18, 0.82, "#8a5234", 0.55, 190)
+    elif style == "glare":
+        # a dome under a flat, heavy lid: white below, the iris half tucked under the lid
+        hw, top, dep = 5.0 * (0.62 + 0.38 * k), 1.0, 4.3
+        dome = [P(-hw, top)] + [P(hw * math.cos(math.pi * i / 20), top + dep * math.sin(math.pi * i / 20)) for i in range(20, -1, -1)]
+        grow = [P(-hw - 0.8, top - 0.3)] + [P((hw + 0.8) * math.cos(math.pi * i / 20), top + (dep + 0.9) * math.sin(math.pi * i / 20))
+                                              for i in range(20, -1, -1)]
+        p.poly(grow, "#6a3a22", 150)
+        p.poly(dome, WHITE)
+        p.poly([P(-hw, top), P(hw, top), P(hw * 0.92, top + 1.3), P(-hw * 0.92, top + 1.3)], SHADE, 150)
+        iu = 0.9 * inn * k
+        ell(iu, top + 1.5, 2.3 * (0.8 + 0.2 * k), 2.5, "#3c1e0e", 255, 0.0, 0.5)
+        ell(iu, top + 1.5, 2.3 * (0.8 + 0.2 * k), 1.5, "#3c1e0e", 255, 0.5, 1.0)
+        ell(iu, top + 1.6, 1.2, 1.4, INK)
+        ell(iu - 0.8, top + 1.1, 0.62, 0.5, "#ffffff")
+        p.line([P(-hw - 0.9, top + 0.3), P(-hw * 0.5, top - 0.25), P(hw * 0.5, top - 0.25), P(hw + 0.9, top + 0.3)], INK, 1.5 * s)
+    elif style == "deepset":
+        # eyes glinting out of a dark socket under the brow: small bright whites, pinpoint pupils
+        ru, rv, v0 = 3.9 * (0.62 + 0.38 * k), 2.3, 2.3
+        ell(0, v0 + 0.3, ru + 2.6, rv + 2.3, "#4a2412", 95)
+        ell(0, v0, ru + 1.5, rv + 1.4, "#2c140a", 185)
+        ell(0, v0, ru, rv, "#fbf6ea")
+        iu = 0.7 * inn * k
+        ell(iu, v0, 1.35, 1.6, INK)
+        ell(iu - 0.5, v0 - 0.6, 0.42, 0.42, "#ffffff")
+        arc(0, v0, ru + 0.3, rv + 0.3, 1.0, 2.0, INK, 1.1)
+
+    elif style in ("wedge", "shadow", "stare"):
+        # round 3, from the real face: a wide eye whose top is cut by the slanting brow (the lower lid
+        # stays level), white showing beside and under a small amber iris that looks up from under the
+        # brow, a dark lash line and a heavy shadow below
+        AMBER, AMBER_D = "#c98a22", "#5a300c"
+        small = s < 2                                         # sprite scale: sit lower so the white clears the brow, darker iris
+        if small:
+            mx, my = P(0, 0.9 if sq >= 1 else -0.9)
+            AMBER, AMBER_D = "#8a5214", "#2a1206"
+        hw = 4.9 * (0.60 + 0.40 * k)
+        if style == "stare":
+            ru, rv, v0 = hw * 0.94, 3.8, 2.7
+            shape = [P(ru * math.cos(2 * math.pi * i / 40), v0 + rv * math.sin(2 * math.pi * i / 40)) for i in range(40)]
+            top = [P(ru * math.cos(math.pi * (1 + i / 16)), v0 + rv * math.sin(math.pi * (1 + i / 16))) for i in range(17)]
+            low = [P((ru + 0.9) * math.cos(math.pi * (0.08 + 0.84 * i / 16)), v0 + 0.5 + (rv + 0.9) * math.sin(math.pi * (0.08 + 0.84 * i / 16)))
+                   for i in range(17)]
+            iu, iv, ir = 0.5 * inn * k, v0 - 0.2, 1.55
+        else:
+            ci, co, ot = (inn * hw, 2.3), (-inn * hw, 1.3), (-inn * hw * 0.62, -1.5)   # inner corner, outer corner, outer top
+            bot = [(co[0] + (ci[0] - co[0]) * t, co[1] + (ci[1] - co[1]) * t + (3.3 if small else 2.9) * math.sin(math.pi * t) ** 0.8)
+                   for t in (i / 16 for i in range(17))]
+            shape = [P(*ci), P(*ot)] + [P(*q) for q in bot]
+            top = [P(ci[0] + inn * 0.6, ci[1] + 0.25), P(*ot), P(co[0] - inn * 0.2, co[1] + 0.2)]
+            low = [P(u, v + 1.0) for u, v in bot[1:-1]]
+            iu, iv, ir = 1.1 * inn * k, 2.55, 1.95 * (0.85 + 0.15 * k)
+        p.line(low, "#4a2212", 1.9 * s, 120 if style != "shadow" else 215)
+        if style == "shadow":
+            p.line(shape + shape[:1], "#2c140a", 2.6 * s, 200)
+        p.poly(shape, WHITE if style != "shadow" else "#dccdb6")
+        p.line(top, SHADE, 1.9 * s, 150)
+        ell(iu, iv, ir, ir * 1.08, AMBER_D)
+        ell(iu, iv + 0.15, ir * 0.78, ir * 0.84, AMBER if style != "shadow" else "#e8a52c")
+        ell(iu, iv, ir * (0.58 if small else 0.42), ir * (0.64 if small else 0.48), INK)
+        ell(iu - ir * 0.42, iv - ir * 0.42, 0.5, 0.45, "#ffffff")
+        p.line(top, INK, 1.2 * s)
+
+def template_layers(name, sheet, closed=False):
     """Painted layers of one template: (under tufts, over tufts, face hair, cut-out mask), PIL RGBA / L images."""
     T = TEMPLATES[name]
     under_, over_, face = (Paint(CELL, TPL_PAD, TSS) for _ in range(3))
@@ -512,11 +633,24 @@ def template_layers(name, sheet):
         paint_strands(under_, tuft_strands(root, side, k), rim=2.2)
     for root, side, k in T["tuft_over"]:
         paint_strands(over_, tuft_strands(root, side, k), rim=2.2)
+    # eyes first, so the brows overlap their tops: open eyes are the sheet's usual dark oval
+    # pupil with a white glint; closed ones (hurt, stunned, happy frames) are a short lid line
+    nose_x = T["mo"][0][0]
+    for a, b in T["eyes"]:
+        if EYE_STYLE == "donor":                         # eyes come from EYE_HOOK (borrowed from an original sheet)
+            continue
+        if closed:
+            face.line([a, b], "#1c0f0a", 1.55)
+            face.line([(a[0] + 1.0, a[1] + 1.25), (b[0] - 1.0, b[1] + 1.25)], "#8a5234", 0.7, a=150)
+            continue
+        draw_eye(face, a, b, nose_x, EYE_STYLE, sq=T.get("eye_sq", 1.0))
+    if EYE_STYLE in ("wedge", "shadow", "stare") and len(T["brows"]) == 2:
+        (i0, o0, _), (i1, o1, _) = T["brows"]                    # the frown: two furrows up from the nose bridge
+        for (ix, iy), (ox, oy), t in ((i0, o0, 0.30), (i1, o1, 0.30)):
+            jx, jy = ix + (i1[0] + i0[0] - 2 * ix) * t, iy + (i1[1] + i0[1] - 2 * iy) * t
+            face.line([(jx, jy + 0.5), (jx + (ix - ox) * 0.02, jy - 2.4), (jx - (ix - ox) * 0.05, jy - 5.2)], "#7a4022", 0.75, a=200)
     for inner, outer, w in T["brows"]:
         paint_strands(face, brow_strands(inner, outer, w), rim=0.9, sep=0.5, lo=0.15, hi=1.0)
-    for a, b in T["eyes"]:
-        face.line([a, b], "#1c0f0a", 1.55)
-        face.line([(a[0] + 1.0, a[1] + 1.25), (b[0] - 1.0, b[1] + 1.25)], "#8a5234", 0.7, a=150)
     if T["mouth"]:
         face.line(T["mouth"], "#3a1c10", 1.25)
     cx, cy = T["mo"][0]
@@ -718,7 +852,9 @@ def restyle_frame(src, key, place, layers, mask_img, tpl_lum=None):
     T = TEMPLATES[place["tpl"]]
     ang, sx, sy = place["angle"], place["sx"], place["sy"]
     hc = T["hc"]
-    und, ovr, face, cut = (place_layer(im, hc, ang, sx, sy) for im in layers[place["tpl"]])
+    r_, c_ = (int(t) for t in key.split(","))
+    lay_set = layers[place["tpl"] + ("#closed" if (r_, c_) in CLOSED_EYES else "")]
+    und, ovr, face, cut = (place_layer(im, hc, ang, sx, sy) for im in lay_set)
     hm = place_layer(mask_img[place["tpl"]], hc, ang, sx, sy)[..., 3] / 255.0
     body_hc = (hc[0] + sx, hc[1] + sy)
     out, v = recolour_body(src, body_hc, np.clip(box_blur(hm, 1) * 3, 0, 1), ov.get("belt", 0.0), ov.get("skin"))
@@ -739,6 +875,8 @@ def restyle_frame(src, key, place, layers, mask_img, tpl_lum=None):
     if not ov.get("keep_face"):
         inpaint(out, cutm)
     res = np.dstack([out, src[..., 3].astype(np.float32)])
+    if EYE_HOOK and not T.get("back") and not ov.get("no_face"):
+        EYE_HOOK(res, key, place, opf * occ)              # under the face hair, so the brows overlap the eyes
     if not ov.get("no_face"):
         if T.get("back"):
             over(res, face, clip=opf * occ * sstep(v, 0.10, 0.30), shade=np.clip(v / 0.88, 0.30, 1.06))
@@ -822,6 +960,10 @@ def pmask(fn):
     return pdown(p)[..., 3] / 255.0
 
 
+PORTRAIT_LIDS = [((199, 100), (247, 102)), ((283, 102), (321, 100))]
+PORTRAIT_EYES = [(223, 113, 11.0, 15.0), (302, 112, 9.0, 14.0)]
+
+
 def restyle_portrait(src):
     """The portrait, hand-placed. All coordinates: x = 0..512, y = 0 at the top of sheet row 2."""
     h, s, v = to_hsv(src)
@@ -860,7 +1002,7 @@ def restyle_portrait(src):
     inpaint(out, box_blur(fill, 1), iters=400)
     alpha[kill] = 0
 
-    # forehead gem, closed-eye arcs and the smile go, too
+    # forehead gem, closed-eye arcs and the smile go, too (open eyes are painted further down)
     def cuts(p):
         p.ellipse(267, 38, 21, 28, W)
         p.ellipse(213, 92, 40, 13, W)
@@ -874,18 +1016,25 @@ def restyle_portrait(src):
     paint_strands(und, R, rim=7.5, sep=2.2, fibres=6)
     L = [((130, 120), (100, 126), (76, 112), 20), ((126, 104), (84, 104), (50, 72), 27), ((128, 80), (72, 72), (50, -8), 36)]
     paint_strands(ovr, L, rim=7.5, sep=2.2, fibres=6)
+    # eyes: the sheet's usual tall dark ovals with a glint, tucked under the brows (painted first)
+    if EYE_STYLE == "donor":
+        pass
+    elif EYE_STYLE == "dot":
+        for ex, ey, rx, ry in PORTRAIT_EYES:
+            ovr.ellipse(ex, ey + 2.5, rx + 3.5, ry + 3.0, "#8a4f2c", a=110)
+            ovr.ellipse(ex, ey, rx, ry, "#140a08")
+            ovr.ellipse(ex + rx * 0.10, ey + ry * 0.42, rx * 0.62, ry * 0.40, "#3a2114", a=170)
+            ovr.ellipse(ex - rx * 0.30, ey - ry * 0.28, rx * 0.40, ry * 0.30, "#ffffff")
+    else:
+        for a_, b_ in PORTRAIT_LIDS:
+            draw_eye(ovr, a_, b_, 272, EYE_STYLE, s=4.0)
+    if EYE_STYLE in ("wedge", "shadow", "stare"):
+        ovr.line([(263, 104), (262, 92), (264, 80)], "#7a4022", 3.0, a=200)
+        ovr.line([(272, 104), (273, 92), (271, 80)], "#7a4022", 3.0, a=200)
     # brows: several overlapping strands flaring outwards
     BL = [((256, 101), (214, 84), (182, 78), 20), ((252, 95), (216, 72), (172, 64), 19), ((238, 86), (206, 64), (166, 50), 14)]
     BR = [((278, 101), (304, 88), (330, 84), 17), ((280, 95), (306, 76), (338, 70), 16), ((290, 87), (314, 70), (344, 56), 12)]
     paint_strands(ovr, BL + BR, rim=3.2, sep=1.6, lo=0.12, hi=1.0, fibres=3)
-    # eyes: narrow, stern
-    for (x0, y0), (x1, y1), hgt in (((192, 101), (246, 105), 9.5), ((284, 105), (324, 101), 8.5)):
-        mx, my = (x0 + x1) / 2, (y0 + y1) / 2
-        ovr.poly([(x0, y0), (mx, my - hgt * 0.35), (x1, y1), (mx, my + hgt)], "#f1e6d2")
-        ovr.ellipse(mx + 3, my + hgt * 0.25, hgt * 0.62, hgt * 0.62, "#3a2212")
-        ovr.ellipse(mx + 3, my + hgt * 0.25, hgt * 0.30, hgt * 0.30, "#0c0604")
-        ovr.line([(x0 - 2, y0 - 1), (mx, my - hgt * 0.45), (x1 + 2, y1 - 1)], "#170b06", 5.5)
-        ovr.line([(x0 + 2, y0 + 3), (mx, my + hgt), (x1 - 2, y1 + 3)], "#6a3a22", 2.2)
     # moustache
     M = [((276, 152), (232, 162), (198, 188), 20), ((276, 144), (228, 142), (184, 176), 26), ((276, 138), (240, 130), (206, 150), 16),
          ((268, 152), (300, 162), (322, 180), 17), ((268, 144), (304, 142), (332, 168), 22), ((268, 138), (296, 130), (318, 146), 14)]
@@ -893,6 +1042,8 @@ def restyle_portrait(src):
     ovr.line([(272, 136), (272, 158)], HAIR_SEP, 2.2)
     ovr.line([(240, 192), (262, 186), (290, 191)], "#3a1c10", 4.5)
     ovr.line([(250, 201), (264, 199), (280, 201)], "#b0754e", 3.0, a=160)
+    if PORTRAIT_EYE_HOOK:
+        PORTRAIT_EYE_HOOK(res)
     lo, lu = pdown(ovr), pdown(und)
     over(res, lo)
     res[..., 3] = np.maximum(res[..., 3], lo[..., 3])
@@ -944,6 +1095,7 @@ def build_sheet(sheet, refresh=False):
     layers, masks, lums = {}, {}, {}
     for name, T in TEMPLATES.items():
         layers[name] = template_layers(name, sheet)
+        layers[name + "#closed"] = layers[name] if T.get("back") else template_layers(name, sheet, closed=True)
         src = cell(sheet, *T["cell"])
         yy = np.mgrid[0:CELL, 0:CELL][0]
         head = ((src[..., 3] > 128) & (yy < T["ymax"])).astype(np.uint8) * 255
